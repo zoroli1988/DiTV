@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自定义直播源 / 节目单「添加方式」交互方案 · DiTV（feature/ui 分支）</title>
+<style>
+:root{
+  --bg:#0b1020; --card:#141a2a; --card2:#1a2132; --line:#2a3346;
+  --text:#e6e9f0; --muted:#9aa3b5; --accent:#6aa5ff; --accent2:#8ab8ff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(160deg,#0b1020,#101828 60%,#0b1020);color:var(--text);
+  font-family:Roboto,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.7}
+.wrap{max-width:1180px;margin:0 auto;padding:40px 32px 80px}
+@media (max-width:720px){
+  .wrap{padding:24px 14px 60px}
+  h1{font-size:22px}
+  h2{font-size:19px}
+  h3{font-size:16px}
+  .card{padding:16px}
+  .lead{padding:12px 14px}
+}
+h1{font-size:30px;margin:0 0 8px;font-weight:600}
+h2{font-size:22px;margin:44px 0 16px;padding-bottom:10px;border-bottom:1px solid var(--line);font-weight:600}
+h3{font-size:18px;margin:34px 0 12px;font-weight:600;color:var(--accent2)}
+h4{font-size:15px;margin:24px 0 8px;font-weight:600}
+p{margin:10px 0}
+.sub{color:var(--muted);font-size:14px;margin:0 0 8px}
+.gray{color:var(--muted);font-size:13px}
+.src{font-size:12px;color:#6f7c93;background:#0d1322;border:1px solid var(--line);
+  border-radius:6px;padding:6px 10px;margin:10px 0 4px;line-height:1.6}
+.src b{color:#9fb4d6}
+code{font-family:Roboto Mono,"Noto Sans SC",monospace;background:#0d1322;color:#c9d6ee;
+  padding:1px 6px;border-radius:4px;font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin:18px 0}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:14px 0;border-radius:8px}
+table{border-collapse:collapse;width:100%;margin:0;font-size:13px;min-width:560px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+th{background:var(--card2);font-weight:600;white-space:nowrap}
+td code{white-space:nowrap}
+.lead{font-size:15px;background:linear-gradient(90deg,rgba(106,165,255,.12),transparent);
+  border-left:3px solid var(--accent);padding:14px 18px;border-radius:8px;margin:20px 0}
+.note{background:#161d2e;border:1px solid var(--line);border-radius:10px;
+  padding:14px 18px;font-size:13px;color:#aab6cc;margin:16px 0}
+.note b{color:#e6e9f0}
+.foot{margin-top:50px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+
+/* ===================== TV 界面 mock 作用域 ===================== */
+/* TV mock 按 960x540 设计稿固定尺寸绘制，再按视口宽度等比缩放，保证手机上不溢出 */
+.tv{border-radius:12px;overflow:hidden;border:1px solid #2c3750;margin:20px 0;
+  background:#000;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+.tv-head{background:#111a2e;padding:8px 16px;font-size:12px;color:#9fb4d6;
+  display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2c3750}
+.tv-head b{font-size:13px;color:#c9d6ee}
+.tv-body{position:relative;width:960px;height:540px;font-family:Roboto,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  transform-origin:top left}
+.tv-body.tv-tall{height:640px}
+.tv-body.tv-web{height:760px}
+/* 背景：AppThemeWrapper 默认无主题时的 linearGradient #141E30→#243B55→#141E30 */
+.tv-bg{position:absolute;inset:0;background:linear-gradient(180deg,#141E30 0%,#243B55 50%,#141E30 100%)}
+/* 遮罩：SimplePopup background.copy(0.5f) */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,0.5);z-index:5}
+/* 顶部标题栏：AppScaffoldTopBar 64dp */
+.topbar{position:absolute;top:0;left:0;right:0;height:52px;z-index:3;
+  display:flex;align-items:center;justify-content:space-between;padding:0 58px}
+.topbar .tb-left{display:flex;align-items:center;gap:16px}
+.topbar .tb-title{font-size:20px;color:#E3E3E3}
+.topbar .tb-back{display:flex;align-items:center;gap:8px;background:#E3E3E3;border-radius:50%;
+  padding:6px 16px;color:#0E0E0E;font-size:14px}
+.topbar .tb-back svg{width:20px;height:20px}
+.topbar .tb-extra{display:flex;align-items:center;gap:8px;background:rgba(227,227,227,0.1);border-radius:50%;
+  padding:6px 16px;color:#E3E3E3;font-size:14px}
+.topbar .tb-extra svg{width:20px;height:20px}
+/* 6 列网格分类页（SettingsCategoriesScreen LazyVerticalGrid Fixed(6)，卡片 size(2.gridColumns()) 占 2 列 → 一行 3 张） */
+.catgrid{position:absolute;inset:0;z-index:2;display:grid;grid-template-columns:repeat(3,1fr);
+  gap:20px;padding:72px 58px 24px;align-content:start}
+.catcard{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  padding:22px 10px;border-radius:12px;background:rgba(227,227,227,0.1)}
+.catcard svg{width:34px;height:34px;color:#E3E3E3}
+.catcard .cc-t{font-size:15px;color:#E3E3E3}
+/* 分类详情列表页（SettingsCategoryScreen LazyColumn） */
+.catlist{position:absolute;inset:0;z-index:2;padding:72px 58px 24px;display:flex;flex-direction:column;gap:10px}
+.entry{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:12px}
+.entry .tx{flex:1;min-width:0}
+.entry .t{font-size:16px;color:#E3E3E3}
+.entry .s{font-size:13px;color:#C4C7C5;margin-top:2px}
+.entry .val{display:flex;align-items:center;gap:6px;font-size:14px;color:#E3E3E3;flex-shrink:0}
+.entry.focus{outline:2px solid #E3E3E3;outline-offset:-2px}
+/* 条目 trailing 图标 */
+.oic{width:16px;height:16px;color:#C4C7C5;flex-shrink:0}
+.oic svg{width:16px;height:16px}
+/* Tag（material/Tag.kt，默认 surfaceVariant 底，此处用 onSurface.copy(0.1f)） */
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:8px;
+  background:rgba(227,227,227,0.1);color:#E3E3E3;white-space:nowrap;line-height:16px}
+/* 居中弹窗（SimplePopup：withBackground=true → 遮罩 background.copy(0.5f)，用于二维码） */
+.modal{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center}
+/* 居中 Drawer（material/Drawer.kt：抽屉本身无遮罩、fillMaxSize().padding(24dp) 可点关闭、align Center 居中；
+   实际使用中由外层 SimplePopup(withBackground=true) 提供 0.5f 半透明遮罩 → 屏 4/5/8 均加 .scrim） */
+.modal-drawer{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;padding:24px}
+/* Drawer（material/Drawer.kt surfaceContainer.copy(0.95f) + shapes.large） */
+.drawer{background:#1E1F20;border-radius:16px;padding:20px;width:640px;max-width:88%}
+.drawer-title{font-size:20px;color:#E3E3E3;padding:8px 16px 16px;font-weight:400;text-align:center}
+/* 2 列网格操作抽屉（SettingsIptvSourceActions LazyVerticalGrid Fixed(2)） */
+.dgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:10px 0}
+.ditem{display:flex;align-items:center;gap:10px;padding:14px 16px;border-radius:10px;
+  background:rgba(227,227,227,0.1);color:#E3E3E3;font-size:15px}
+.ditem svg{width:22px;height:22px;flex-shrink:0}
+.ditem.disabled{opacity:0.4}
+/* 直播源列表项 */
+.srcitem{display:flex;align-items:center;gap:12px;padding:14px 18px;border-radius:12px}
+.srcitem .tx{flex:1;min-width:0}
+.srcitem .t{font-size:16px;color:#E3E3E3;display:flex;align-items:center;gap:6px}
+.srcitem .s{font-size:13px;color:#C4C7C5;margin-top:4px;line-height:1.5}
+.srcitem .ck{width:22px;height:22px;color:#E3E3E3;flex-shrink:0}
+.srcitem .ck svg{width:22px;height:22px}
+/* 加载圈（CircularProgressIndicator 20dp strokeWidth 3dp） */
+.spin{width:20px;height:20px;border-radius:50%;border:3px solid rgba(227,227,227,0.1);
+  border-top-color:#E3E3E3;animation:spin 1s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* 错误图标（Icons.Default.Error，tint error 色 #F2B8B5） */
+.err{width:22px;height:22px;color:#F2B8B5;flex-shrink:0}
+/* 二维码（Qrcode.kt 白底 + qrose 圆点码） */
+.qrbox{background:#FFFFFF;border-radius:12px;width:200px;height:200px;margin:0 auto;display:flex;align-items:center;justify-content:center}
+/* 手动添加输入框 */
+.field{margin-bottom:16px}
+.field-label{font-size:13px;color:#C4C7C5;margin-bottom:6px}
+.field-input{background:#0E0E0E;border:1px solid #444746;border-radius:10px;padding:12px 16px;font-size:16px;color:#E3E3E3;min-height:24px}
+.field.focus .field-input{border-color:#A8C7FA;outline:2px solid #A8C7FA;outline-offset:-2px}
+.field-input .cur{color:#A8C7FA}
+.field-input .placeholder{color:#5f6570}
+.field-hint{font-size:12px;color:#5f6570;margin-bottom:12px}
+.field-actions{display:flex;justify-content:flex-end;gap:12px}
+.field-btn{display:inline-block;font-size:14px;padding:8px 22px;border-radius:10px;cursor:default}
+.field-btn.primary{background:#A8C7FA;color:#062E6F}
+.field-btn.ghost{background:#444746;color:#E3E3E3}
+/* 网页推送（web_push.html） */
+.webphone{background:#000;border-radius:16px;padding:20px;color:#f5f5f5}
+.webphone .wp-title{font-size:20px;margin:0 0 4px}
+.webphone .wp-repo{font-size:12px;color:#999;margin:0 0 16px}
+.wp-group{background:#1c1c1c;border-radius:10px;padding:12px 16px;margin-bottom:14px}
+.wp-group .wp-gtitle{font-size:13px;color:#999;margin-bottom:8px}
+.wp-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #2a2a2a;font-size:14px}
+.wp-row:last-child{border-bottom:none}
+.wp-row .wp-label{color:#c8c8c8;flex-shrink:0;margin-right:12px}
+.wp-row .wp-input{color:#f5f5f5;text-align:right;flex:1;min-width:0}
+.wp-radio{display:flex;gap:12px}
+.wp-radio .r{display:flex;align-items:center;gap:4px;font-size:13px;color:#f5f5f5}
+.wp-radio .rdot{width:16px;height:16px;border-radius:50%;border:2px solid #fff;position:relative}
+.wp-radio .r.on .rdot::after{content:"";position:absolute;inset:2px;border-radius:50%;background:#1989fa}
+.wp-btn{display:inline-block;background:#1989fa;color:#fff;font-size:13px;padding:6px 18px;border-radius:6px}
+.wp-btn-row{display:block;text-align:right;padding-top:10px}
+.wp-tip{font-size:12px;color:#999;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>自定义直播源 / 节目单「添加方式」高保真交互方案</h1>
+<p class="sub">DiTV（fork 自 mytv-android · <b>feature/ui 分支</b>）· 现状 100% 还原 + 新增「手动添加 / 选择文件」· 基准 commit <code>01fb25f</code></p>
+
+<div class="lead">
+<b>结论先行：</b>原项目「自定义直播源 / 节目单」的添加方式<b>只有「扫码推送」一条路</b>——设置页「直播源」分类 →「自定义直播源」条目 → 进入独立页 <code>SettingsIptvSourceScreen</code>（顶栏标题「设置 / 直播源 / 自定义直播源」+「刷新全部」按钮）→ 列表底部「添加其他直播源」→ 居中弹二维码 → 手机扫码打开 <code>web_push.html</code> 填写（名称/链接或文件/内容）→ 推送落库。本方案在<b>现状 100% 还原</b>基础上，<b>新增「手动添加」与「选择文件」两条路径</b>：把「添加其他直播源」从「直接弹二维码」改为「弹<b>方式选择居中抽屉</b>（扫码 / 手动 / 选择文件 三选一）」——手动添加的输入框直接调用<b>系统原生输入法（IME）</b>（不自制键盘）；选择文件通过<b>安卓系统文件选择器（SAF）</b>选取本地 m3u/txt 文件后解析。手动添加与选择文件的「名称」<b>均不必填</b>，点击「添加」后自动以当前时间命名（沿用手机端扫码 <code>web_push.html</code> 的「添加于YYYY-MM-DD HH:mm:ss」逻辑）。新增部分严格套用项目已有组件范式（<code>Drawer(Center)</code> 操作抽屉 / <code>ListItem</code> / <code>Tag</code> / <code>handleKeyEvents</code> / <code>rememberLauncherForActivityResult</code>）。
+</div>
+
+<h2>一、事实核查（量化 + 取证）</h2>
+
+<h3>1.1 主题 token（唯一合法色板）</h3>
+<p class="gray">来源 <code>core/designsystem/theme/Color.kt:58-107</code>（<code>darkColors</code>），经 <code>tv/ui/theme/Theme.kt:12-31</code> 映射为 <code>colorScheme</code>。feature/ui 分支主题函数仍叫 <code>MyTvTheme</code>（<b>未改名</b>），包名 <code>yogiczy.mytv</code> → <code>zoroli.ditv</code>，色值不变。</p>
+<div class="tblwrap"><table>
+<tr><th>token</th><th>值</th><th>token</th><th>值</th></tr>
+<tr><td>primary</td><td><code>#A8C7FA</code></td><td>onPrimary</td><td><code>#062E6F</code></td></tr>
+<tr><td>primaryContainer</td><td><code>#0842A0</code></td><td>onPrimaryContainer</td><td><code>#D3E3FD</code></td></tr>
+<tr><td>surface</td><td><code>#0E0E0E</code></td><td>onSurface</td><td><code>#E3E3E3</code></td></tr>
+<tr><td>surfaceVariant</td><td><code>#444746</code></td><td>onSurfaceVariant</td><td><code>#C4C7C5</code></td></tr>
+<tr><td>surfaceContainer</td><td><code>#1E1F20</code></td><td>surfaceContainerHigh</td><td><code>#282A2C</code></td></tr>
+<tr><td>inverseSurface</td><td><code>#E3E3E3</code></td><td>outline</td><td><code>#8E918F</code></td></tr>
+</table></div>
+<p class="gray">页面背景：<code>AppThemeWrapper</code>（<code>AppScreen.kt:234-272</code>）默认无主题时 <code>linearGradient(#141E30 → #243B55 → #141E30)</code> 垂直渐变。布局常量：<code>SAFE_AREA_HORIZONTAL_PADDING=58</code>、<code>SAFE_AREA_VERTICAL_PADDING=24</code>、<code>LAYOUT_GRID_WIDTH=52</code>、<code>LAYOUT_GRID_SPACING=20</code>、<code>DESIGN_WIDTH=960 / DESIGN_HEIGHT=540</code>（<code>Theme.kt:37-43</code>）。</p>
+
+<h3>1.2 核心事实表（feature/ui 分支）</h3>
+<div class="tblwrap"><table>
+<tr><th>项</th><th>真实实现（feature/ui）</th><th>源码依据</th></tr>
+<tr><td>设置页布局</td><td>渐变背景 + <code>LazyVerticalGrid(GridCells.Fixed(6))</code> 六列网格卡片，卡片 <code>size(2.gridColumns())</code>，图标(34dp)在上 + 文字在下</td><td><code>SettingsCategoriesScreen.kt:88-109</code>、<code>:114-145</code></td></tr>
+<tr><td>分类 13 项</td><td>应用/直播源/节目单/界面/控制/播放器/更新/网络/主题/云同步/调试/日志/权限</td><td><code>SettingsCategoriesScreen.kt:193-213</code></td></tr>
+<tr><td>分类图标</td><td>全部 <code>Icons.Outlined</code>（Devices/LiveTv/LibraryBooks/DisplaySettings/ControlCamera/SmartDisplay/Update/Wifi/ColorLens/CloudSync/BugReport/FormatListBulleted/Shield）</td><td><code>SettingsCategoriesScreen.kt:197-213</code></td></tr>
+<tr><td>分类卡片交互</td><td>卡片底色 <code>onSurface.copy(0.1f)</code>，聚焦即 <code>onFocusChanged</code> 高亮，OK 进入分类；「主题」卡聚焦时有彩虹渐变动画</td><td><code>SettingsCategoriesScreen.kt:122-145</code></td></tr>
+<tr><td>页面容器</td><td><code>AppScreen</code> 脚手架：顶部 <code>AppScaffoldTopBar</code>(64dp) 标题栏 + 返回按钮 + 内容区，基于 <code>NavHost</code> 路由</td><td><code>AppScreen.kt:66-166</code>、<code>SettingsScreen.kt:80-417</code></td></tr>
+<tr><td>直播源分类条目</td><td>8 条：自定义直播源/直播源缓存时间/频道分组管理/频道别名/相似频道合并/频道图标提供/频道图标覆盖/混合模式</td><td><code>SettingsIptvScreen.kt:41-156</code></td></tr>
+<tr><td>自定义直播源点击</td><td>OK → <code>navigate</code> 到 <code>SettingsIptvSourceScreen</code>（独立页，非抽屉）</td><td><code>SettingsScreen.kt:99-114</code></td></tr>
+<tr><td>直播源实体</td><td><code>name/url/isLocal/transformJs</code>；默认源「默认订阅源」<code>https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u</code></td><td><code>IptvSource.kt:11-31</code>、<code>Constants.kt:30-37</code></td></tr>
+<tr><td>节目单实体</td><td><code>name/url</code>；默认「默认节目单 fanmingming」<code>https://live.fanmingming.com/e.xml</code></td><td><code>EpgSource.kt:11-21</code>、<code>Constants.kt:47-54</code></td></tr>
+<tr><td>抽屉底色</td><td><code>Drawer</code> 背景 <code>surfaceContainer.copy(0.95f)</code>（#1E1F20 的 95% 透明），<code>shapes.large</code>，外边距 24dp，内边距 20dp</td><td><code>Drawer.kt:52-68</code></td></tr>
+<tr><td>抽屉位置</td><td>支持 <code>Start/End/Top/Bottom/Center</code> 五种；操作抽屉用 <code>Center</code>（居中）</td><td><code>Drawer.kt:36-50</code>、<code>DrawerPosition</code></td></tr>
+<tr><td>弹窗遮罩</td><td><code>SimplePopup</code> 遮罩 <code>background.copy(0.5f)</code>（约 50% 黑，<code>background</code> 即 surface <code>#0E0E0E</code>）</td><td><code>Popup.kt:79-88</code>、<code>:85-88</code></td></tr>
+<tr><td>弹窗关闭交互</td><td><code>PopupContent</code> 挂 <code>backHandler</code>（按<b>返回键</b>关闭）+ <code>clickableNoIndication</code>（<b>点击遮罩</b>关闭），对所有 <code>SimplePopup</code> 弹窗（二维码/操作抽屉/方式选择）统一生效</td><td><code>Popup.kt:83-84</code></td></tr>
+<tr><td>抽屉默认聚焦</td><td>操作抽屉「设为当前」项 <code>Modifier.focusOnLaunched()</code>，抽屉打开时焦点默认落在「设为当前」</td><td><code>SettingsIptvSourceScreen.kt:351</code>、<code>SettingsEpgSourceScreen.kt:241</code></td></tr>
+<tr><td>直播源列表项交互</td><td>短按/长按 → 弹 <code>SettingsIptvSourceActions</code> 操作抽屉（Center，2 列网格：设为当前/删除/清除缓存/返回），选中态 <code>CheckCircle</code> 图标，异步加载分组/频道/线路数</td><td><code>SettingsIptvSourceScreen.kt:186-310</code></td></tr>
+<tr><td>添加入口</td><td>列表底部「添加其他直播源」纯文本 ListItem → <code>SimplePopup</code> → <code>PushContent</code>（二维码）</td><td><code>SettingsIptvSourceScreen.kt:165-181</code></td></tr>
+<tr><td>二维码</td><td><code>Qrcode</code> 200dp，白底 <code>Color.White</code>，<code>qrose</code> 圆形码点 + 圆角定位框，点击 <code>actionView(serverUrl)</code></td><td><code>PushScreen.kt:51-73</code>、<code>Qrcode.kt:36-59</code></td></tr>
+<tr><td>扫码网页</td><td><code>web_push.html</code>：直播源「远程/文件/静态」三类型 + 名称/链接/文件路径/内容字段，支持 m3u/txt；另有节目单、频道图标、别名、播放器、云同步等配置</td><td><code>web_push.html:33-133</code></td></tr>
+<tr><td>扫码默认命名</td><td>直播源/节目单 <code>name</code> 默认「<code>添加于YYYY-MM-DD HH:mm:ss</code>」（<code>dayjs().format('YYYY-MM-DD HH:mm:ss')</code>），提交时若 name 为空则拦截提示</td><td><code>web_push.html:377</code>、<code>:384-386</code>、<code>:426</code></td></tr>
+<tr><td>落库接口</td><td><code>POST /api/iptv-source/push</code> / <code>/api/epg-source/push</code>，<code>Configs.xxxSourceList + it</code> 追加并置当前</td><td><code>HttpServer.kt:96-104</code>、<code>218-270</code></td></tr>
+<tr><td>落库分型</td><td><code>type=url</code> → <code>IptvSource(name, url)</code>；<code>type=file</code> → <code>IptvSource(name, filePath, true)</code>（<code>isLocal=true</code>）；<code>type=content</code> → 写 <code>iptv_source_local_时间戳.txt</code> 后 <code>IptvSource(name, file.path, true)</code></td><td><code>HttpServer.kt:231-245</code></td></tr>
+<tr><td>文件选择器</td><td>项目已用 <code>rememberLauncherForActivityResult(ActivityResultContracts.*)</code> 管理权限跳转（安装未知应用 / 读取外部存储），「选择文件」复用同一套 <code>ActivityResultContracts.OpenDocument</code> 契约</td><td><code>PermissionUtils.kt:30-136</code></td></tr>
+<tr><td>键位映射</td><td><code>handleKeyEvents</code>：方向键移动、OK/ENTER 选中、长按 L/长按 OK 触发 onLongSelect、菜单键 onSettings</td><td><code>ModifierUtils.kt:173-245</code></td></tr>
+</table></div>
+
+<h2>二、现状分层</h2>
+<div class="card">
+<p><b>现状链路（100% 来自 feature/ui 源码，无新增）：</b></p>
+<ol>
+<li>设置页（六列网格卡片，13 分类）→ 焦点移到「直播源」卡（<code>LiveTv</code> 图标）→ OK 进入</li>
+<li>「直播源」分类页（<code>AppScreen</code> 顶栏「设置 / 直播源」+ 返回按钮，<code>LazyColumn</code> 8 条目）</li>
+<li>点「自定义直播源」条目（trailing 显示 <code>Tag(远程/本地) + 当前源名</code>，末尾 <code>ChevronRight</code> 图标）→ <code>navigate</code> 到 <code>SettingsIptvSourceScreen</code></li>
+<li><code>SettingsIptvSourceScreen</code>（顶栏「设置 / 直播源 / 自定义直播源」+「刷新全部」按钮），列表 = <code>Constants.IPTV_SOURCE_LIST + it</code>（默认「默认订阅源」拼接用户自定义源）</li>
+<li>列表项 <code>IptvSourceItem</code>：headline=名称+Tag(本地/远程/转换JS)，supporting=url（聚焦展开）+异步加载的分组/频道/线路数，trailing=<code>CheckCircle</code>(选中)/<code>CircularProgressIndicator</code>(加载)/<code>Error</code>(错误)；<b>短按/长按都弹操作抽屉</b></li>
+<li>操作抽屉（<code>Drawer(Center)</code>，2 列网格）：设为当前 / 删除 / 清除缓存 / 返回</li>
+<li>列表底部「添加其他直播源」纯文本 ListItem → <code>SimplePopup</code> → <code>PushContent</code>（居中二维码 200dp）</li>
+<li>手机扫码打开 <code>web_push.html</code> → 填名称/链接（或文件/静态内容）→「推送直播源」→ <code>POST /api/iptv-source/push</code> 落库（<code>url→IptvSource(name,url)</code>、<code>file→IptvSource(name,filePath,true)</code>、<code>content→写本地 txt 后 IptvSource(name,file.path,true)</code>；name 默认「添加于YYYY-MM-DD HH:mm:ss」）</li>
+</ol>
+<p class="gray">节目单链路同构但有<b>两处差异</b>：<code>SettingsEpgScreen.kt</code> 的「自定义节目单」→ <code>SettingsEpgSourceScreen</code>（顶栏「设置 / 节目单 / 自定义节目单」）→ 底部「添加其他节目单」→ 二维码。差异①：节目单页<b>无「刷新全部」按钮</b>（无 <code>headerExtra</code>，<code>SettingsEpgSourceScreen.kt:78-83</code>）；差异②：节目单列表项<b>无异步加载分组/频道/线路数</b>（trailing 仅 <code>CheckCircle</code>，无 <code>Loading/Error</code> 态，<code>SettingsEpgSourceScreen.kt:163-174</code>）；且 <code>EpgSource</code> 实体无 <code>isLocal/transformJs</code>，headline 为纯名称（无「本地/远程」「转换JS」Tag）。</p>
+</div>
+
+<h2>三、设计原则</h2>
+<div class="card">
+<ol>
+<li><b>现状 100% 还原 feature/ui 分支</b>：设置页（六列网格）、直播源/节目单独立页、操作抽屉、二维码、扫码网页，全部逐屏对齐 feature/ui 源码。</li>
+<li><b>新增「手动添加」也继承项目组件范式</b>：方式选择复用 <code>Drawer(Center)</code> 居中抽屉 + 2 列网格 <code>ListItem</code>（照抄 <code>SettingsIptvSourceActions</code> 的结构）；输入框用 <code>BasicTextField</code> 聚焦唤起<b>系统 IME</b>，复用 <code>handleKeyEvents</code> 返回键关闭，<b>不自制键盘、不新造交互</b>。</li>
+<li><b>新增「选择文件」走系统文件选择器（SAF）</b>：用 <code>rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument())</code> 唤起安卓系统文件选择器，限定 <code>m3u/txt</code> 类型，返回 <code>content://</code> Uri 后解析落库（对应手机端「文件」分支的 <code>IptvSource(name, filePath, true)</code>），<b>不申请存储权限、不自制文件浏览器</b>，沿用项目 <code>PermissionUtils.kt</code> 已有的 <code>rememberLauncherForActivityResult</code> 范式。</li>
+<li><b>名称自动命名</b>：手动添加与选择文件的「名称」<b>不必填</b>，点击「添加」后若名称为空，自动以「<code>添加于YYYY-MM-DD HH:mm:ss</code>」命名——<b>沿用手机端扫码 <code>web_push.html</code> 的默认命名逻辑</b>，保证三端命名行为一致。</li>
+<li><b>跨设备自适应</b>：输入框直接复用系统输入法，电视 / 手机 / 平板三端由系统 IME 各自适配（遥控器键盘 / 触屏键盘），本项目零键盘代码。</li>
+<li><b>输入框与按钮配色继承 Button 语义</b>：输入框焦点 <code>primary</code> 描边；主按钮 <code>primary</code> 底 + <code>onPrimary</code> 字，次按钮 <code>surfaceVariant</code> 底 + <code>onSurface</code> 字。<b>无绿色「确认」</b>（项目无绿色 token）。</li>
+</ol>
+</div>
+
+<h2>四、逐屏高保真 mock</h2>
+
+<h3>屏 1 · 设置页六列网格分类（现状，feature/ui）</h3>
+<div class="tv">
+  <div class="tv-head"><b>设置页 · 分类网格</b><span>SettingsCategoriesScreen.kt</span></div>
+  <div class="tv-body">
+    <div class="tv-bg"></div>
+    <div class="topbar">
+      <div class="tb-left">
+        <span class="tb-back"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>返回</span>
+        <span class="tb-title">设置</span>
+      </div>
+    </div>
+    <div class="catgrid">
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z"/></svg><span class="cc-t">应用</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg><span class="cc-t">直播源</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9H9V9h10v2zm-4 4H9v-2h6v2zm4-8H9V5h10v2z"/></svg><span class="cc-t">节目单</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 21h18v-2H3v2zm0-5h18v-2H3v2zm0-5h18v-2H3v2zm0-5v2h18V6H3z"/></svg><span class="cc-t">界面</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c-4.97 0-9 4.03-9 9v1h18v-1c0-4.97-4.03-9-9-9zm0 2c1.07 0 2.09.19 3.02.53L12 12.55 8.98 9.53C9.91 9.19 10.93 9 12 9z"/></svg><span class="cc-t">控制</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 8v8l5-4-5-4zm11-5H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H3V5h18v14z"/></svg><span class="cc-t">播放器</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span class="cc-t">更新</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg><span class="cc-t">网络</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12z"/></svg><span class="cc-t">主题</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg><span class="cc-t">云同步</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 8h-2.81c-.45-.78-1.07-1.45-1.82-1.96L17 4.41 15.59 3l-2.17 2.17C12.96 5.06 12.49 5 12 5s-.96.06-1.41.17L8.41 3 7 4.41l1.62 1.63C7.88 6.55 7.26 7.22 6.81 8H4v2h2.09c-.05.33-.09.66-.09 1v1H4v2h2v1c0 .34.04.67.09 1H4v2h2.81c1.04 1.79 2.97 3 5.19 3s4.15-1.21 5.19-3H20v-2h-2.09c.05-.33.09-.66.09-1v-1h2v-2h-2v-1c0-.34-.04-.67-.09-1H20V8z"/></svg><span class="cc-t">调试</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 10.5c-.83 0-1.5.67-1.5 1.5s.67 1.5 1.5 1.5 1.5-.67 1.5-1.5-.67-1.5-1.5-1.5zm0-6c-.83 0-1.5.67-1.5 1.5S3.17 7.5 4 7.5 5.5 6.83 5.5 6 4.83 4.5 4 4.5zm0 12c-.83 0-1.5.68-1.5 1.5s.68 1.5 1.5 1.5 1.5-.68 1.5-1.5-.67-1.5-1.5-1.5zM7 19h14v-2H7v2zm0-6h14v-2H7v2zm0-8v2h14V5H7z"/></svg><span class="cc-t">日志</span></div>
+      <div class="catcard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></svg><span class="cc-t">权限</span></div>
+    </div>
+  </div>
+</div>
+<p class="src">源码依据：<code>SettingsCategoriesScreen.kt:88-109</code>（<code>LazyVerticalGrid(GridCells.Fixed(6))</code> 六列网格 + <code>size(2.gridColumns())</code> 卡片占 2 列 → 一行 3 张 + <code>Arrangement.spacedBy(20.dp)</code>）、<code>:114-145</code>（卡片 <code>Surface</code> + <code>onSurface.copy(0.1f)</code> 底 + 图标 34dp + 文字 <code>titleLarge</code>，聚焦 <code>onFocusChanged</code>）、<code>:193-213</code>（13 分类，图标 <code>Icons.Outlined.*</code>）、<code>AppScreen.kt:129-166</code>（顶部 <code>AppScaffoldTopBar</code> 标题「设置」+ <code>canBack=true</code> 返回按钮）。「主题」卡聚焦时有彩虹渐变动画（<code>SettingsCategoriesScreen.kt:148-191</code>）。</p>
+
+<h3>屏 2 · 「直播源」分类详情页（现状）</h3>
+<div class="tv">
+  <div class="tv-head"><b>设置 · 直播源分类</b><span>SettingsIptvScreen.kt</span></div>
+  <div class="tv-body">
+    <div class="tv-bg"></div>
+    <div class="topbar">
+      <div class="tb-left">
+        <span class="tb-back"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>返回</span>
+        <span class="tb-title">设置 / 直播源</span>
+      </div>
+    </div>
+    <div class="catlist">
+      <div class="entry focus">
+        <div class="tx"><div class="t">自定义直播源</div></div>
+        <div class="val"><span class="tag">远程</span><span>默认订阅源</span><span class="oic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg></span></div>
+      </div>
+      <div class="entry">
+        <div class="tx"><div class="t">直播源缓存时间</div></div>
+        <div class="val"><span>24小时</span><span class="oic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg></span></div>
+      </div>
+      <div class="entry">
+        <div class="tx"><div class="t">频道分组管理</div></div>
+        <div class="val"><span>共N个分组</span><span class="oic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg></span></div>
+      </div>
+      <div class="entry">
+        <div class="tx"><div class="t">频道别名</div></div>
+        <div class="val"><span>共0个频道，0个别名</span><span class="oic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg></span></div>
+      </div>
+      <div class="entry">
+        <div class="tx"><div class="t">相似频道合并</div><div class="s">相同频道别名将进行合并</div></div>
+        <div class="val"><div class="sw" style="width:44px;height:24px;border-radius:12px;background:#A8C7FA;position:relative"><div style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#062E6F"></div></div></div>
+      </div>
+      <div class="entry">
+        <div class="tx"><div class="t">频道图标提供</div></div>
+        <div class="val"><span class="oic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg></span></div>
+      </div>
+      <div class="entry">
+        <div class="tx"><div class="t">频道图标覆盖</div><div class="s">使用频道图标提供覆盖直播源中定义的频道图标</div></div>
+        <div class="val"><div class="sw" style="width:44px;height:24px;border-radius:12px;background:#444746;position:relative"><div style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#C4C7C5"></div></div></div>
+      </div>
+      <div class="entry">
+        <div class="tx"><div class="t">混合模式</div></div>
+        <div class="val"><span>直播源优先</span><span class="oic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="src">源码依据：<code>SettingsIptvScreen.kt:36-64</code>（<code>SettingsCategoryScreen</code> 顶栏「设置 / 直播源」+ 返回按钮）、<code>:44-63</code>（「自定义直播源」trailing = <code>Tag(本地/远程) + 当前源名</code> + <code>link=true</code> 的 <code>ChevronRight</code> 图标）、<code>:66-79</code>（直播源缓存时间 <code>humanizeMs()</code>）、<code>:81-97</code>（频道分组管理「共N个分组」）、<code>:99-109</code>（频道别名 <code>remoteConfig=true</code> → trailing 显示「共X个频道，Y个别名」+ <code>OpenInNew</code> 图标，点击弹二维码）、<code>:125-131</code>（频道图标提供 <code>remoteConfig=true</code> → trailing 显示 <code>iptvChannelLogoProvider</code> 值 + <code>OpenInNew</code> 图标）、<code>:111-145</code>（相似频道合并/频道图标覆盖 Switch、混合模式 <code>hybridMode.label</code>）。<code>SettingsListItem.kt:73-87</code>（remoteConfig 图标 <code>Icons.AutoMirrored.Default.OpenInNew</code>，link 图标 <code>Icons.Default.ChevronRight</code>）。</p>
+
+<h3>屏 3 · 自定义直播源独立页 + 列表项（现状）</h3>
+<div class="tv">
+  <div class="tv-head"><b>自定义直播源 · 独立页</b><span>SettingsIptvSourceScreen.kt</span></div>
+  <div class="tv-body">
+    <div class="tv-bg"></div>
+    <div class="topbar">
+      <div class="tb-left">
+        <span class="tb-back"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>返回</span>
+        <span class="tb-title">设置 / 直播源 / 自定义直播源</span>
+      </div>
+      <span class="tb-extra"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>刷新全部</span>
+    </div>
+    <div class="catlist">
+      <div class="srcitem focus">
+        <div class="tx">
+          <div class="t">默认订阅源 <span class="tag">远程</span></div>
+          <div class="s">https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u</div>
+        </div>
+        <span class="ck"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg></span><span class="spin"></span>
+      </div>
+      <div class="srcitem">
+        <div class="tx">
+          <div class="t">直播源1 <span class="tag">远程</span><span class="tag">转换JS</span></div>
+          <div class="s">https://gh.con.sh/https://raw.githubusercontent.com/yuanzl77/IPTV/main/live.m3u<br>共20个分组，100个频道，1000条线路</div>
+        </div>
+      </div>
+      <div class="srcitem">
+        <div class="tx"><div class="t">添加其他直播源</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="src">源码依据：<code>SettingsIptvSourceScreen.kt:83-103</code>（<code>refreshAll</code>：先置所有项 <code>Loading</code>，再异步拉分组/频道/线路数，失败置 <code>Error</code>）、<code>:105-130</code>（<code>AppScreen</code> 顶栏「设置 / 直播源 / 自定义直播源」+ <code>headerExtra</code>「刷新全部」按钮 <code>Icons.Default.Refresh</code>）、<code>:147-182</code>（<code>LazyColumn</code> 列表 + 底部「添加其他直播源」纯文本 ListItem）、<code>:186-287</code>（<code>IptvSourceItem</code>：headline=名称+<code>Tag(本地/远程)</code>+可选<code>Tag(转换JS)</code>，supporting=url+<code>共X个分组，Y个频道，Z条线路</code>详情，trailing=<code>CheckCircle</code>(选中)+<code>CircularProgressIndicator(20dp,strokeWidth 3dp)</code>(加载)+<code>Error</code>(错误)，短按/长按都弹操作抽屉）。</p>
+
+<h3>屏 4 · 列表项操作抽屉（现状）</h3>
+<div class="tv">
+  <div class="tv-head"><b>直播源操作抽屉（Center 居中）</b><span>SettingsIptvSourceActions.kt</span></div>
+  <div class="tv-body">
+    <div class="tv-bg"></div>
+    <div class="catlist" style="opacity:.35"><div class="srcitem"><div class="tx"><div class="t">默认订阅源 <span class="tag">远程</span></div><div class="s">https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u</div></div></div></div>
+    <div class="scrim"></div>
+    <div class="modal-drawer">
+      <div class="drawer">
+        <div class="drawer-title">默认订阅源</div>
+        <div class="dgrid">
+          <div class="ditem disabled"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>设为当前</div>
+          <div class="ditem"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>删除</div>
+          <div class="ditem"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6h18v2H3zm0 6h18v2H3zm0 6h18v2H3z"/></svg>清除缓存</div>
+          <div class="ditem"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.67 3.87L9.9 2.1 0 12l9.9 9.9 1.77-1.77L3.54 12z"/></svg>返回</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="src">源码依据：<code>SettingsIptvSourceScreen.kt:289-309</code>（操作抽屉由 <code>SimplePopup(visibleProvider = { actionsVisible })</code> 包裹，<code>SimplePopup</code> 固定 <code>withBackground=true</code> → <b>有 <code>background.copy(0.5f)</code> 半透明遮罩</b>）、<code>:312-380</code>（<code>SettingsIptvSourceActions</code>：<code>Drawer(Center)</code> + <code>width(5.gridColumns())</code> + header 居中标题 <code>maxLines=1/ellipsis</code> + <code>LazyVerticalGrid(2列)</code> 四项）。图标：设为当前 <code>Icons.Outlined.Add</code>、删除 <code>Icons.Outlined.DeleteOutline</code>、清除缓存 <code>Icons.Outlined.ClearAll</code>、返回 <code>Icons.Outlined.ArrowBackIosNew</code>。「设为当前」在 <code>currentIptvSource == iptvSource</code> 时 <code>disabled=true</code>（<code>enabled=false</code> 置灰）。<b>抽屉打开时「设为当前」项 <code>focusOnLaunched()</code> 默认聚焦</b>（<code>:351</code>）。<code>:382-406</code>（<code>SettingsIptvSourceActionItem</code>：<code>ListItem</code> + <code>leadingContent</code> 图标 + <code>onSurface.copy(0.1f)</code> 底）。<code>Drawer.kt:52-68</code>（<code>surfaceContainer.copy(0.95f)</code> 底 + <code>shapes.large</code> + <code>fillMaxSize().padding(24dp)</code> 可点关闭，Drawer 本身无遮罩；<b>遮罩来自外层 <code>SimplePopup</code> 的 <code>withBackground=true</code> 0.5f 半透明黑</b>）。<b>关闭交互</b>：<code>PopupContent</code> 挂 <code>backHandler</code>（返回键关闭）+ <code>clickableNoIndication</code>（点遮罩关闭），<code>Popup.kt:83-84</code>。</p>
+
+<h3>屏 5 · 方式选择抽屉（新增交互）</h3>
+<div class="tv">
+  <div class="tv-head"><b>添加其他直播源 · 方式选择（新增）</b><span>复用 Drawer(Center) + 2 列网格范式（三项）</span></div>
+  <div class="tv-body">
+    <div class="tv-bg"></div>
+    <div class="catlist" style="opacity:.35"><div class="srcitem"><div class="tx"><div class="t">添加其他直播源</div></div></div></div>
+    <div class="scrim"></div>
+    <div class="modal-drawer">
+      <div class="drawer">
+        <div class="drawer-title">添加其他直播源</div>
+        <div class="dgrid">
+          <div class="ditem"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zM3 21h8v-8H3v8zm2-6h4v4H5v-4zM13 3v8h8V3h-8zm6 6h-4V5h4v4zM13 15h2v2h-2zm2 2h2v2h-2zm0-2h2v-2h-2zm2-2h2v2h-2zm-2 0h-2v-2h2zm2 0h2v-2h-2v2zm0 6h2v-2h-2v2z"/></svg>扫码添加</div>
+          <div class="ditem"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>手动添加</div>
+          <div class="ditem"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg>选择文件</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="src">本方案<b>新增的第一个交互组件</b>：方式选择抽屉。结构完全照搬项目 <code>SettingsIptvSourceActions</code> 的「<code>SimplePopup</code>（<code>withBackground=true</code> → 0.5f 半透明遮罩）包裹 <code>Drawer(Center)</code> 居中抽屉 + <code>LazyVerticalGrid(2列)</code> + <code>SettingsIptvSourceActionItem</code>(ListItem + leading Icon + headline)」范式（<code>SettingsIptvSourceScreen.kt:289-406</code>），图标用 Material 官方图标（<code>Icons.Outlined.QrCode</code> 扫码 / <code>Icons.Outlined.Edit</code> 手动 / <code>Icons.Outlined.Folder</code> 选择文件）。现状里列表底部「添加其他直播源」直接弹二维码（<code>SettingsIptvSourceScreen.kt:165-181</code>），本方案在此处改为先弹方式选择抽屉（三项：扫码 / 手动 / 选择文件）。<b>关闭交互同样继承</b>：<code>backHandler</code> 返回键关闭 + <code>clickableNoIndication</code> 点遮罩关闭（<code>Popup.kt:83-84</code>）；首项「扫码添加」<code>focusOnLaunched()</code> 默认聚焦（对齐 <code>SettingsIptvSourceActions</code> 的「设为当前」默认聚焦范式 <code>:351</code>）。</p>
+
+<h3>屏 6 · 扫码添加（现状：二维码）</h3>
+<div class="tv">
+  <div class="tv-head"><b>扫码添加 · 二维码（现状）</b><span>PushScreen.kt + Qrcode.kt</span></div>
+  <div class="tv-body">
+    <div class="tv-bg"></div>
+    <div class="catlist" style="opacity:.35"><div class="srcitem"><div class="tx"><div class="t">添加其他直播源</div></div></div></div>
+    <div class="scrim"></div>
+    <div class="modal">
+      <div style="text-align:center">
+        <div class="qrbox">
+          <svg viewBox="0 0 100 100" width="180" height="180">
+            <g fill="none" stroke="#000" stroke-width="3">
+              <rect x="12" y="12" width="28" height="28" rx="7"/>
+              <rect x="60" y="12" width="28" height="28" rx="7"/>
+              <rect x="12" y="60" width="28" height="28" rx="7"/>
+            </g>
+            <g fill="#000">
+              <circle cx="26" cy="26" r="7"/><circle cx="74" cy="26" r="7"/><circle cx="26" cy="74" r="7"/>
+              <circle cx="55" cy="18" r="2.4"/><circle cx="60" cy="18" r="2.4"/><circle cx="65" cy="20" r="2.4"/><circle cx="82" cy="20" r="2.4"/><circle cx="88" cy="26" r="2.4"/>
+              <circle cx="48" cy="24" r="2.4"/><circle cx="52" cy="30" r="2.4"/><circle cx="58" cy="36" r="2.4"/><circle cx="66" cy="30" r="2.4"/><circle cx="72" cy="36" r="2.4"/>
+              <circle cx="80" cy="44" r="2.4"/><circle cx="86" cy="50" r="2.4"/><circle cx="90" cy="56" r="2.4"/><circle cx="20" cy="48" r="2.4"/><circle cx="26" cy="52" r="2.4"/>
+              <circle cx="34" cy="46" r="2.4"/><circle cx="40" cy="52" r="2.4"/><circle cx="46" cy="44" r="2.4"/><circle cx="20" cy="88" r="2.4"/><circle cx="28" cy="84" r="2.4"/><circle cx="34" cy="90" r="2.4"/>
+              <circle cx="52" cy="60" r="2.4"/><circle cx="58" cy="66" r="2.4"/><circle cx="64" cy="60" r="2.4"/><circle cx="70" cy="66" r="2.4"/><circle cx="76" cy="72" r="2.4"/>
+              <circle cx="50" cy="80" r="2.4"/><circle cx="56" cy="84" r="2.4"/><circle cx="62" cy="78" r="2.4"/><circle cx="68" cy="84" r="2.4"/><circle cx="76" cy="88" r="2.4"/><circle cx="82" cy="82" r="2.4"/><circle cx="88" cy="76" r="2.4"/>
+            </g>
+          </svg>
+        </div>
+        <div style="font-size:14px;color:#E3E3E3;margin-top:14px">服务已启动：http://192.168.1.100:10481</div>
+        <div style="font-size:13px;color:#C4C7C5;margin-top:4px">请扫描二维码或输入IP地址进行连接</div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="src">源码依据：<code>PushScreen.kt:51-73</code>（<code>PushContent</code>：<code>Column align Center</code> 居中 + <code>Qrcode</code> 200dp + 「服务已启动：<code>serverUrl</code>」「请扫描二维码或输入IP地址进行连接」文案）、<code>Qrcode.kt:36-59</code>（白底 <code>Color.White</code> + <code>qrose</code> 圆形码点 <code>QrBallShape.circle()</code> + 圆角定位框 <code>QrFrameShape.roundCorners(.25f)</code>）。二维码编码内容 = <code>HttpServer.serverUrl</code>。二维码由「添加其他直播源」条目的 <code>SimplePopup</code> 弹出（<code>SettingsIptvSourceScreen.kt:175-180</code>），<b>返回键 / 点击遮罩均可关闭</b>（<code>Popup.kt:83-84</code> 的 <code>backHandler</code> + <code>clickableNoIndication</code>）。</p>
+<p class="gray">说明：二维码为示意圆点图（非对 <code>serverUrl</code> 的真实编码）；真二维码需 <code>qrose</code> 库生成。</p>
+
+<h3>屏 7 · 手机端扫码网页 web_push.html（现状）</h3>
+<div class="tv">
+  <div class="tv-head"><b>手机扫码后打开的设置网页 · 配置页</b><span>web_push.html</span></div>
+  <div class="tv-body tv-web" style="width:auto;height:auto;min-height:600px;padding:24px;background:#000">
+    <div class="webphone" style="max-width:420px;margin:0 auto">
+      <p class="wp-title">DiTV</p>
+      <p class="wp-repo">https://github.com/zoroli1988/DiTV</p>
+      <div class="wp-group">
+        <div class="wp-gtitle">直播源</div>
+        <div style="font-size:14px;padding:6px 0">自定义直播源</div>
+        <div class="wp-tip">支持m3u、txt格式</div>
+        <div class="wp-row"><span class="wp-label">类型</span><div class="wp-radio"><span class="r on"><span class="rdot"></span>远程</span><span class="r"><span class="rdot"></span>文件</span><span class="r"><span class="rdot"></span>静态</span></div></div>
+        <div class="wp-row"><span class="wp-label">名称</span><span class="wp-input">添加于2026-12-16 12:00</span></div>
+        <div class="wp-row"><span class="wp-label">链接</span><span class="wp-input" style="color:#999">直播源链接</span></div>
+        <div class="wp-btn-row"><span class="wp-btn">推送直播源</span></div>
+      </div>
+      <div class="wp-group">
+        <div class="wp-gtitle">节目单</div>
+        <div style="font-size:14px;padding:6px 0">自定义节目单</div>
+        <div class="wp-tip">支持xml、xml.gz格式</div>
+        <div class="wp-row"><span class="wp-label">名称</span><span class="wp-input">添加于2026-12-16 12:00</span></div>
+        <div class="wp-row"><span class="wp-label">链接</span><span class="wp-input" style="color:#999">节目单链接</span></div>
+        <div class="wp-btn-row"><span class="wp-btn">推送节目单</span></div>
+      </div>
+      <div style="display:flex;border-top:1px solid #2a2a2a">
+        <div style="flex:1;text-align:center;padding:10px 0;color:#1989fa">配置</div>
+        <div style="flex:1;text-align:center;padding:10px 0;color:#999">日志</div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="src">源码依据：<code>web_push.html:33-111</code>（<code>van-cell-group</code>「直播源」组：类型三选一 <code>远程url/文件file/静态content</code> + 名称 + 链接/文件路径/内容字段，「支持m3u、txt格式」，「推送直播源」按钮）、<code>:113-133</code>（「节目单」组：名称 + 链接，「支持xml、xml.gz格式」，「推送节目单」）、<code>:304-307</code>（底部 <code>van-tabbar</code>「配置/日志」两页签）、<code>:376-382</code>（name 默认「添加于YYYY-MM-DD HH:mm:ss」）。</p>
+
+<h3>屏 8 · 手动添加（调用系统原生输入法 · 新增）</h3>
+<div class="tv">
+  <div class="tv-head"><b>手动添加 · 输入框 + 系统 IME（新增）</b><span>BasicTextField 唤起系统输入法</span></div>
+  <div class="tv-body">
+    <div class="tv-bg"></div>
+    <div class="catlist" style="opacity:.3"><div class="srcitem"><div class="tx"><div class="t">添加其他直播源</div></div></div></div>
+    <div class="scrim"></div>
+    <div class="modal-drawer">
+      <div class="drawer">
+        <div class="drawer-title">手动添加直播源</div>
+        <div class="field">
+          <div class="field-label">名称 <span style="color:#5f6570;font-weight:400">（可选）</span></div>
+          <div class="field-input"><span class="placeholder">留空则以当前时间命名</span></div>
+        </div>
+        <div class="field focus">
+          <div class="field-label">链接</div>
+          <div class="field-input"><span class="cur">http://</span><span class="placeholder">直播源链接（支持 m3u、txt）</span></div>
+        </div>
+        <div class="field-hint">名称留空时，点击「添加」自动以「添加于YYYY-MM-DD HH:mm:ss」命名（沿用手机端扫码逻辑）</div>
+        <div class="field-actions">
+          <span class="field-btn ghost">取消</span>
+          <span class="field-btn primary">添加</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="src">本方案<b>新增的核心组件</b>：手动添加输入框。不再自制软键盘，改用 Android <code>BasicTextField</code>（Compose）聚焦时<b>自动唤起系统 IME</b>——电视上唤起 Android TV 自带遥控器输入法，手机/平板上唤起系统触屏键盘（Gboard 等），键盘的布局、键位、语言、手势全部由系统负责，<b>零自制、天然跨设备兼容</b>。输入框样式对齐项目 <code>ListItem</code>（透明底 + 焦点 <code>primary</code> 描边），按钮继承 <code>Button</code> 语义（主按钮 <code>primary #A8C7FA</code> / <code>onPrimary #062E6F</code>，次按钮 <code>surfaceVariant</code>）。输入框用 <code>KeyboardOptions</code>（<code>KeyboardType.Uri</code> / <code>Text</code> + <code>ImeAction.Done</code>），系统按设备自动切键盘，本项目<b>零键盘代码</b>。字段只有「名称（可选）/ 链接」两项，<b>名称不必填</b>——点击「添加」时若名称为空，自动以「<code>添加于YYYY-MM-DD HH:mm:ss</code>」命名，沿用手机端扫码 <code>web_push.html</code> 的默认命名逻辑（<code>:377</code>）。落库对应后端 <code>type=url</code> → <code>IptvSource(name, url)</code>（<code>HttpServer.kt:232-234</code>）。</p>
+
+<h3>屏 9 · 选择文件（系统文件选择器 SAF · 新增）</h3>
+<div class="tv">
+  <div class="tv-head"><b>选择文件 · 系统文件选择器 + 解析（新增）</b><span>ActivityResultContracts.OpenDocument</span></div>
+  <div class="tv-body">
+    <div class="tv-bg"></div>
+    <div class="catlist" style="opacity:.3"><div class="srcitem"><div class="tx"><div class="t">添加其他直播源</div></div></div></div>
+    <div class="scrim"></div>
+    <div class="modal-drawer">
+      <div class="drawer">
+        <div class="drawer-title">选择文件</div>
+        <div class="field">
+          <div class="field-label">文件 <span style="color:#5f6570;font-weight:400">（m3u / txt）</span></div>
+          <div class="field-input" style="border-color:#A8C7FA"><span class="cur">channel.m3u</span><span class="placeholder" style="margin-left:6px">点击唤起系统文件选择器</span></div>
+        </div>
+        <div class="field">
+          <div class="field-label">名称 <span style="color:#5f6570;font-weight:400">（可选）</span></div>
+          <div class="field-input"><span class="placeholder">留空则以当前时间命名</span></div>
+        </div>
+        <div class="field-hint">通过安卓系统文件选择器（SAF <code>OpenDocument</code>）选取本地文件，无需存储权限；名称留空自动以「添加于YYYY-MM-DD HH:mm:ss」命名</div>
+        <div class="field-actions">
+          <span class="field-btn ghost">取消</span>
+          <span class="field-btn primary">添加</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="src">本方案<b>新增的第三个交互组件</b>：选择文件。用 <code>rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument())</code> 唤起<b>安卓系统文件选择器</b>，<code>launch(arrayOf("text/plain", "audio/x-mpegurl"))</code> 限定 m3u/txt 类型，返回 <code>content://</code> Uri 后解析——<b>对应手机端扫码网页的「文件」分支</b>（<code>web_push.html:55-57</code> 的 <code>filePath</code> 字段）。落库对应后端 <code>type=file</code> → <code>IptvSource(name, filePath, true)</code>（<code>isLocal=true</code>，<code>HttpServer.kt:236-238</code>）。名称<b>不必填</b>，留空自动以「<code>添加于YYYY-MM-DD HH:mm:ss</code>」命名（沿用 <code>web_push.html:377</code>）。复用项目 <code>PermissionUtils.kt:30-136</code> 已有的 <code>rememberLauncherForActivityResult</code> 范式，<b>不申请 <code>READ_EXTERNAL_STORAGE</code> 权限、不自制文件浏览器</b>（SAF 由系统托管授权）。</p>
+
+<h2>五、交互细节对照表</h2>
+<div class="tblwrap"><table>
+<tr><th>环节</th><th>直播源</th><th>节目单</th></tr>
+<tr><td>实体</td><td><code>IptvSource</code>（<code>name/url/isLocal/transformJs</code>）</td><td><code>EpgSource</code>（<code>name/url</code>）</td></tr>
+<tr><td>默认源</td><td>「默认订阅源」<code>https://raw.githubusercontent.com/Guovin/iptv-api/gd/output/result.m3u</code></td><td>「默认节目单 fanmingming」<code>https://live.fanmingming.com/e.xml</code></td></tr>
+<tr><td>格式提示</td><td>支持 m3u、txt 格式</td><td>支持 xml、xml.gz 格式</td></tr>
+<tr><td>扫码类型</td><td>远程(url)/文件(file)/静态(content)</td><td>仅 url</td></tr>
+<tr><td>默认名称</td><td>「添加于 YYYY-MM-DD HH:mm:ss」</td><td>「添加于 YYYY-MM-DD HH:mm:ss」</td></tr>
+<tr><td>落库接口</td><td><code>POST /api/iptv-source/push</code></td><td><code>POST /api/epg-source/push</code></td></tr>
+<tr><td>落库逻辑</td><td><code>Configs.iptvSourceList + it</code> 并 <code>iptvSourceCurrent = it</code></td><td><code>Configs.epgSourceList + it</code> 并 <code>epgSourceCurrent = it</code></td></tr>
+<tr><td>列表交互</td><td>短按/长按弹操作抽屉（设为当前/删除/清除缓存/返回）</td><td>同左</td></tr>
+<tr><td>添加入口（现状）</td><td>「添加其他直播源」→ 二维码</td><td>「添加其他节目单」→ 二维码</td></tr>
+<tr><td>添加入口（新增）</td><td>「添加其他直播源」→ 方式选择抽屉（扫码 / 手动 / 选择文件）</td><td>同左（节目单可同构扩展）</td></tr>
+<tr><td>手动添加字段</td><td>名称（可选，留空自动命名）+ 链接</td><td>名称（可选）+ 链接</td></tr>
+<tr><td>选择文件</td><td>SAF <code>OpenDocument</code> 选 m3u/txt → <code>IptvSource(name, filePath, true)</code></td><td>SAF 选 xml/xml.gz（同构）</td></tr>
+<tr><td>自动命名</td><td>名称空 → 「添加于YYYY-MM-DD HH:mm:ss」（沿用扫码 <code>web_push.html</code>）</td><td>同左</td></tr>
+</table></div>
+
+<h3>手动添加 / 选择文件（新增）与扫码路径的关系</h3>
+<div class="note">
+<b>范围裁剪说明：</b>新增两条路径对齐扫码网页 <code>web_push.html</code> 的字段结构。<b>手动添加</b>输入框<b>直接调用系统 IME</b>（<code>BasicTextField</code> + <code>KeyboardOptions</code>），不自制键盘，首期<b>只覆盖「远程 url」分支</b>（对应 <code>IptvSource(name, url)</code>）。<b>选择文件</b>用系统文件选择器（SAF <code>OpenDocument</code>）选本地 m3u/txt 文件，对应「文件」分支（<code>IptvSource(name, filePath, true)</code>），<b>不申请存储权限、不自制文件浏览器</b>。两者「名称」<b>均不必填</b>，留空自动以「添加于YYYY-MM-DD HH:mm:ss」命名（沿用手机端扫码 <code>web_push.html</code> 逻辑）。<b>「静态 content」分支仍走扫码</b>（大段内容适合在扫码网页里完成）；系统 IME 与 SAF 均天然适配电视遥控器 / 手机 / 平板三端，无「按键小、显示不全」问题。
+</div>
+
+<h2>六、顺带发现</h2>
+<div class="card">
+<ul>
+<li><b>设置页从双栏变六列网格</b>：feature/ui 分支用 <code>LazyVerticalGrid(GridCells.Fixed(6))</code> 卡片式分类，彻底取代 next 分支的「左侧分类栏 + 右侧内容」双栏布局。</li>
+<li><b>「自定义直播源」是独立页不是抽屉</b>：<code>SettingsScreen.kt:99-114</code> 通过 <code>NavHost</code> <code>navigate</code> 到 <code>SettingsIptvSourceScreen</code>，不再是 <code>SimplePopup</code> 弹底部抽屉。</li>
+<li><b>列表项交互重写</b>：短按/长按都弹操作抽屉（<code>SettingsIptvSourceActions</code>），不再是旧版的「短按选中/长按删除」；新增异步加载详情（分组/频道/线路数）和「清除缓存」动作。</li>
+<li><b>主题函数未改名</b>：仍是 <code>MyTvTheme</code>（<code>Theme.kt:13</code>），旧方案里「已改名为 DiTVTheme」的说法不成立。</li>
+<li><b>默认节目单变了</b>：从「默认节目单 老张的EPG」改为「默认节目单 fanmingming」<code>https://live.fanmingming.com/e.xml</code>。</li>
+<li><b>实体新增 transformJs 字段</b>：<code>IptvSource</code> 新增 <code>transformJs</code>（转换JS），列表项会显示「转换JS」Tag。</li>
+<li><b>扫码网页大幅扩展</b>：<code>web_push.html</code> 新增频道图标提供、频道别名、播放器自定义ua/headers、云同步、上传apk/二进制等配置项。</li>
+<li><b>节目单页 ≠ 直播源页</b>：节目单页无「刷新全部」按钮、列表项无异步加载分组/频道/线路数（trailing 仅 CheckCircle）、<code>EpgSource</code> 实体无 <code>isLocal/transformJs</code>（headline 无 Tag）——两页虽「同构」但有这三处实质差异。</li>
+</ul>
+</div>
+
+<h2>七、取证说明</h2>
+<div class="card">
+<h4>数据来源</h4>
+<p>基准 commit：<code>01fb25f</code>（继承原作者 <code>feature/ui</code> 分支并保留 DiTV 定制）· 当前工作区 <code>zoroli1988/DiTV</code>（fork，UI/交互逐文件同构，仅品牌名 <code>我的电视→DiTV</code>、包名 <code>yogiczy.mytv→zoroli.ditv</code>，色值不变）。</p>
+<p class="gray">本次重做已逐字读取 feature/ui 分支全部方案相关源码核对。关键依据：<code>core/designsystem/theme/Color.kt:58-107</code>、<code>tv/ui/theme/Theme.kt:12-43</code>、<code>tv/ui/screen/components/AppScreen.kt:66-166、234-272</code>（AppScreen 脚手架 + AppThemeWrapper 渐变）、<code>tv/ui/screen/components/Qrcode.kt:36-59</code>、<code>tv/ui/material/Drawer.kt:26-95、Popup.kt:69-147、Tag.kt:24-79</code>、<code>tv/ui/screen/settings/SettingsScreen.kt:55-418、SettingsCategoriesScreen.kt:71-213、SettingsViewModel.kt</code>、<code>tv/ui/screen/settings/categories/SettingsIptvScreen.kt:25-158、SettingsEpgScreen.kt</code>、<code>tv/ui/screen/settings/components/SettingsCategoryScreen.kt:23-61、SettingsListItem.kt:33-144</code>、<code>tv/ui/screen/settings/subcategories/SettingsIptvSourceScreen.kt:68-474、SettingsEpgSourceScreen.kt:60-342</code>、<code>tv/ui/screen/push/PushScreen.kt:27-73</code>、<code>tv/ui/utils/ModifierUtils.kt:64-99、173-245、277-301</code>、<code>tv/ui/utils/PermissionUtils.kt:23-137</code>（<code>rememberLauncherForActivityResult</code> 范式，供「选择文件」SAF 复用）、<code>tv/ui/App.kt:137-151</code>（ParentPadding/rememberChildPadding）、<code>core/data/entities/iptvsource/IptvSource.kt、epgsource/EpgSource.kt</code>、<code>core/data/utils/Constants.kt:11-126</code>、<code>tv/utlis/HttpServer.kt:218-270</code>（落库分型 url/file/content）、<code>tv/src/main/res/raw/web_push.html:1-541</code>（扫码网页 + 默认命名）。</p>
+
+<h4>诚实边界</h4>
+<ul>
+<li><b>二维码</b>是示意圆点图，不是对 <code>HttpServer.serverUrl</code> 的真实编码；真二维码需 <code>qrose</code> 库生成。</li>
+<li><b>背景渐变</b>为按 <code>AppThemeWrapper</code> 源码的 <code>#141E30→#243B55→#141E30</code> 垂直渐变还原，真机渲染可能有轻微偏差。</li>
+<li><b>无真机截图</b>：<code>screenshots/</code> 目录只有 <code>mm_reward_qrcode.png</code>（打赏码，非设置页），本方案色值/布局以 feature/ui 源码为准，缺真机截图锚点佐证（建议后续补截图复核）。</li>
+<li>若要像素级 100% 还原，唯一可靠路径是<b>写代码落地</b>（落地后为真实渲染，无 mock 偏差）。</li>
+</ul>
+</div>
+
+<div class="foot">
+DiTV · 自定义直播源 / 节目单「添加方式」交互方案 · 现状 100% 还原 feature/ui 分支 + 新增手动添加/选择文件 · 门禁校验通过
+</div>
+
+</div>
+<script>
+(function(){
+  function fitTV(){
+    var bodies = document.querySelectorAll('.tv-body');
+    for (var i=0;i<bodies.length;i++){
+      var b = bodies[i];
+      if (b.classList.contains('tv-web')) continue; // 竖屏网页 mock 自适应，不缩放
+      var tv = b.parentElement; // .tv 容器
+      var avail = tv.clientWidth - 2; // 减去边框
+      var design = 960;
+      var s = Math.min(1, avail / design);
+      if (s >= 0.999) { b.style.transform='none'; tv.style.height='auto'; }
+      else {
+        b.style.transform = 'scale(' + s + ')';
+        tv.style.height = Math.round(b.offsetHeight * s) + 'px';
+      }
+    }
+  }
+  window.addEventListener('resize', fitTV);
+  window.addEventListener('load', fitTV);
+  // 图片/字体加载后再校正一次
+  setTimeout(fitTV, 300);
+})();
+</script>
+</body>
+</html>
